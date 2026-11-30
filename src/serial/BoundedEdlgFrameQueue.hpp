@@ -8,7 +8,7 @@
 #include <utility>
 
 #include <ESPressio_Platform.hpp>
-#include <bounded_topology/ContiguousFifo.hpp>
+#include <ESPressio_BoundedTopology.hpp>
 #include <ESPressio_Threading.hpp>
 
 #include <ESPressio_Platform_Portable_ByteOperations.hpp>
