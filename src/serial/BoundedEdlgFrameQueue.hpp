@@ -8,6 +8,7 @@
 #include <utility>
 
 #include <ESPressio_Platform.hpp>
+#include <bounded_topology/ContiguousFifo.hpp>
 #include <ESPressio_Threading.hpp>
 
 #include <ESPressio_Platform_Portable_ByteOperations.hpp>
@@ -108,12 +109,11 @@ namespace ESPressio::Serial {
         TMutexProvider* _mutex;
         TStateSpinLockProvider* _stateSpin;
         std::array<EdlgFramePump<TMaximumPayloadBytes>,TFrameCapacity> _frames{};
-        std::size_t _head{0U};
-        std::size_t _tail{0U};
+        struct FrameSlot;
+        BoundedTopology::ContiguousFifo<FrameSlot, TFrameCapacity> _positions{};
 
         // Only the short Platform SpinLock guards these independent facts.
         // Never hold it during native Mutex acquisition or endpoint I/O.
-        std::size_t _depth{0U};
         bool _poisoned{false};
 
         void ReleaseStateSpin() const noexcept {
@@ -131,13 +131,13 @@ namespace ESPressio::Serial {
 
         void IncrementDepth() noexcept {
             _stateSpin->Acquire();
-            ++_depth;
+            static_cast<void>(_positions.Publish());
             ReleaseStateSpin();
         }
 
         void DecrementDepth() noexcept {
             _stateSpin->Acquire();
-            --_depth;
+            static_cast<void>(_positions.Retire());
             ReleaseStateSpin();
         }
 
@@ -150,10 +150,6 @@ namespace ESPressio::Serial {
             }
 
             return result;
-        }
-
-        [[nodiscard]] static constexpr std::size_t Next(std::size_t index) noexcept {
-            return (index + 1U) == TFrameCapacity ? 0U : index + 1U;
         }
 
     public:
@@ -169,7 +165,7 @@ namespace ESPressio::Serial {
 
         [[nodiscard]] std::size_t Depth() const noexcept {
             _stateSpin->Acquire();
-            const std::size_t depth = _depth;
+            const std::size_t depth = _positions.Depth();
             ReleaseStateSpin();
             return depth;
         }
@@ -209,14 +205,14 @@ namespace ESPressio::Serial {
             EdlgQueueOfferStatus status = EdlgQueueOfferStatus::Full;
             bool queued = false;
 
-            if (Depth() < TFrameCapacity) {
-                switch (_frames[_tail].Begin(
+            const auto tail = _positions.Tail();
+            if (tail.IsValid()) {
+                switch (_frames[tail.Value()].Begin(
                     codec,
                     payload,
                     TByteOperationsProvider{}
                 )) {
                     case EdlgPumpBeginStatus::Queued:
-                        _tail = Next(_tail);
                         IncrementDepth();
                         queued = true;
                         status = EdlgQueueOfferStatus::Queued;
@@ -279,10 +275,9 @@ namespace ESPressio::Serial {
                 };
             }
 
-            const auto frame = _frames[_head].Pump(endpoint);
+            const auto frame = _frames[_positions.Head().Value()].Pump(endpoint);
             const bool completed = frame.Status == EdlgPumpStatus::Complete;
             if (completed) {
-                _head = Next(_head);
                 DecrementDepth();
             }
 

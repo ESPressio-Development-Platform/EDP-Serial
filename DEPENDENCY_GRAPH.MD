@@ -102,3 +102,5 @@ closure through explicit GitHub lib_deps URLs. The library's production
 dependency activation above is unchanged. Project-local source, partition
 files and framework setup hooks are application assets; dependencies are
 downloaded by PlatformIO.
+
+The optional BoundedEdlgFrameQueue selects EDP-BoundedTopology's ContiguousFifo on feature/profiling-v1. The standalone byte endpoint retains its existing dependencies. The native queue mutex serializes all position changes and the public depth snapshot still uses the short state spin lock.
