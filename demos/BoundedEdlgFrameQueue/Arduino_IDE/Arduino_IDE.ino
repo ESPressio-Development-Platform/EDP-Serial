@@ -7,6 +7,7 @@
 #include <span>
 
 #include <ESPressio_Serial.hpp>
+#include <ESPressio_Logging.hpp>
 #include <serial/BoundedEdlgFrameQueue.hpp>
 #include <logging/EdlgFrameReader.hpp>
 
